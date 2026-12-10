@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Quick CLI for local MLX Qwen (default) and remote evo-gpu inference (--heavy)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+LOCAL_URL = os.environ.get("QWEN_LOCAL_URL", "http://127.0.0.1:11435/v1")
+LOCAL_MODEL = os.environ.get("QWEN_LOCAL_MODEL", "mlx-community/Qwen3.5-4B-4bit")
+HEAVY_URL = os.environ.get("QWEN_HEAVY_URL", "http://127.0.0.1:18585/v1")
+HEAVY_MODEL = os.environ.get("QWEN_HEAVY_MODEL", "")
+
+
+def request_json(url: str, payload: dict | None, api_key: str | None) -> dict:
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        return json.loads(resp.read().decode())
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("prompt", nargs="*", help="Prompt text (or pipe via stdin)")
+    parser.add_argument("--heavy", action="store_true", help="Route to evo-gpu tunnel (127.0.0.1:18585)")
+    parser.add_argument("--model", default=None, help="Override model ID")
+    parser.add_argument("--system", default=None, help="Optional system prompt")
+    parser.add_argument("--models", action="store_true", help="List available models on the selected endpoint")
+    parser.add_argument("--think", action="store_true", help="Enable model thinking/reasoning tokens")
+    parser.add_argument("--max-tokens", type=int, default=1024, help="Max completion tokens")
+    args = parser.parse_args()
+
+    base_url = (HEAVY_URL if args.heavy else LOCAL_URL).rstrip("/")
+    api_key = os.environ.get("EVO_INFERENCE_API_KEY") if args.heavy else None
+
+    if args.models:
+        data = request_json(f"{base_url}/models", None, api_key)
+        for m in data.get("data", []):
+            print(m.get("id", m))
+        return 0
+
+    prompt = " ".join(args.prompt).strip()
+    if not sys.stdin.isatty():
+        piped = sys.stdin.read().strip()
+        prompt = f"{prompt}\n\n{piped}".strip() if prompt else piped
+    if not prompt:
+        parser.print_help(sys.stderr)
+        return 2
+
+    model = args.model or (HEAVY_MODEL if args.heavy else LOCAL_MODEL)
+    if not model:
+        models = request_json(f"{base_url}/models", None, api_key).get("data", [])
+        if not models:
+            print("No models reported by endpoint.", file=sys.stderr)
+            return 1
+        model = models[0]["id"]
+
+    messages = []
+    if args.system:
+        messages.append({"role": "system", "content": args.system})
+    messages.append({"role": "user", "content": prompt})
+
+    payload = {"model": model, "messages": messages, "max_tokens": args.max_tokens}
+    if not args.think:
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
+    resp = request_json(f"{base_url}/chat/completions", payload, api_key)
+    msg = resp["choices"][0]["message"]
+    print(msg.get("content") or msg.get("reasoning") or msg.get("reasoning_content") or "")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except urllib.error.URLError as exc:
+        print(f"qwen: request failed: {exc}", file=sys.stderr)
+        raise SystemExit(1)

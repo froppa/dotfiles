@@ -19,6 +19,8 @@
 .hammerspoon
 .config/raycast
 Library/LaunchAgents/com.froppa.clip-serve.plist
+Library/LaunchAgents/com.froppa.qwen-mlx.plist
+Library/LaunchAgents/com.froppa.evo-inference-tunnel.plist
 .local/bin/clip-serve
 {{ end -}}
 

@@ -1,0 +1,19 @@
+{{ if eq .chezmoi.os "darwin" -}}
+#!/bin/sh
+set -eu
+
+# Reload local Qwen MLX and evo-gpu tunnel LaunchAgents whenever either plist changes.
+# mlx-plist-sha256: {{ include "private_Library/private_LaunchAgents/com.froppa.qwen-mlx.plist.tmpl" | sha256sum }}
+# evo-plist-sha256: {{ include "private_Library/private_LaunchAgents/com.froppa.evo-inference-tunnel.plist.tmpl" | sha256sum }}
+
+uid="$(id -u)"
+mkdir -p "$HOME/Library/Logs"
+
+for label in com.froppa.qwen-mlx com.froppa.evo-inference-tunnel; do
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  [ -f "$plist" ] || continue
+  launchctl bootout "gui/$uid/$label" 2>/dev/null || true
+  launchctl bootstrap "gui/$uid" "$plist" 2>/dev/null ||
+    launchctl kickstart -k "gui/$uid/$label"
+done
+{{ end -}}
