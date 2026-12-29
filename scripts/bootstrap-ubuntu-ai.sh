@@ -30,8 +30,8 @@ sudo apt-get install -y --no-install-recommends claude-code mise
 # Codex publishes a standalone Linux installer, not an apt package.
 export PATH="$HOME/.local/bin:$PATH"
 curl -fsSL https://chatgpt.com/codex/install.sh -o "$scratch/install-codex.sh"
-CODEX_NON_INTERACTIVE=1 sh "$scratch/install-codex.sh" --release 0.154.0
-codex --version
+CODEX_NON_INTERACTIVE=1 sh "$scratch/install-codex.sh" --release latest
+"$HOME/.local/bin/codex" --version
 claude --version
 mise --version
 printf '%s\n' 'Authenticate freshly: codex login; claude auth login; gh auth login --web'

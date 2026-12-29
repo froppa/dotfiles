@@ -110,7 +110,9 @@ gh auth login --web
 ```
 
 This does not authenticate automatically or copy credentials from your Mac.
-Codex is pinned to the validated CLI version in the script. Runtime installation
+The standalone installer selects the latest stable Codex release. To update only
+Codex, rerun the [official installer](https://developers.openai.com/codex/cli/)
+as the same user. Runtime installation
 is separate; install the required runtimes and build tools before running
 source-building plugin installers.
 
