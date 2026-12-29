@@ -121,19 +121,19 @@ grep -Fq 'xterm-ghostty:RGB:extkeys' home/dot_config/tmux/tmux.conf || fail "Gho
 grep -Fq 'set -s extended-keys on' home/dot_config/tmux/tmux.conf || fail "tmux must pass modified keys to Claude Code"
 grep -Fq 'set -g focus-events on' home/dot_config/tmux/tmux.conf || fail "tmux must pass focus events to Claude Code"
 grep -Fq 'set -g assume-paste-time 0' home/dot_config/tmux/tmux.conf || fail "tmux must disable paste timing as a global session option"
-sed -n '/ne .chezmoi.os "darwin"/,/end/p' home/.chezmoiignore | grep -Fq 'Library/LaunchAgents/com.froppa.clip-serve.plist' || fail "the clipboard LaunchAgent is macOS-only"
-sed -n '/eq .chezmoi.os "darwin"/,/end/p' home/.chezmoiignore | grep -Fq '.local/bin/wl-paste' || fail "the wl-paste shim must not land on the Mac"
+sed -n '/ne .chezmoi.os "darwin"/,/end/p' home/.chezmoiignore | grep -F 'Library/LaunchAgents/com.froppa.clip-serve.plist' >/dev/null || fail "the clipboard LaunchAgent is macOS-only"
+sed -n '/eq .chezmoi.os "darwin"/,/end/p' home/.chezmoiignore | grep -F '.local/bin/wl-paste' >/dev/null || fail "the wl-paste shim must not land on the Mac"
 grep -Fq 'MouseDragEnd1Pane send -X copy-selection' home/dot_config/tmux/tmux.conf || fail "mouse selection must not snap the view back to the bottom"
 grep -Fq 'xterm-ghostty:RGB:extkeys:hyperlinks' home/dot_config/tmux/tmux.conf || fail "tmux must pass OSC 8 hyperlinks through to Ghostty"
 ! grep -rqE '(^|[^a-z])evo(-|[^a-z]|$)|192\.168|100\.[0-9]+\.' home/dot_config/tmux || fail "host names and addresses belong in the unmanaged tmux *.local files"
-if find home/private_dot_ssh -type f ! -name private_config.tmpl -print -quit | grep -q .; then
+if find home/private_dot_ssh -type f ! -name private_config.tmpl -print -quit | grep . >/dev/null; then
   fail "SSH key material must not be managed"
 fi
 [[ ! -e scripts/import-ssh-key.sh ]] || fail "SSH key import must not be supported"
 [[ ! -e home/.chezmoiscripts/run_once_after_21-install-vim.sh ]] || fail "Vim setup must not invoke an unconfigured plugin manager"
 ! grep -Fq 'encryption = "age"' home/.chezmoi.toml.tmpl || fail "bootstrap must not depend on an age identity"
 ! grep -Fq -- '--exclude encrypted' README.md || fail "the documented install must apply cleanly without an age identity"
-sed -n '/^  darwin:/,/^  personal:/p' home/.chezmoidata/40-packages.yml | grep -Fq -- '- xcode-build-server' || fail "xcode-build-server must be macOS-only"
+sed -n '/^  darwin:/,/^  personal:/p' home/.chezmoidata/40-packages.yml | grep -F -- '- xcode-build-server' >/dev/null || fail "xcode-build-server must be macOS-only"
 grep -Fq '/usr/local/bin/brew' home/.chezmoiscripts/run_once_10-install-homebrew.sh || fail "Homebrew setup must support Intel macOS"
 
 section "Testing Ubuntu and macOS bootstrap behavior"
@@ -143,14 +143,14 @@ section "Testing fresh-home chezmoi dry-run apply"
 
 fresh_home="$(mktemp -d "${TMPDIR:-/tmp}/chezmoi-home.XXXXXX")"
 
-HOME="${fresh_home}" chezmoi init \
-  --source="${PWD}" \
-  --destination="${fresh_home}" \
-  --apply \
-  --dry-run \
-  --force \
-  --keep-going \
-  --promptString 'name=CI' \
-  --promptString 'email=ci@example.invalid'
+# A dry-run init never writes the config that the apply templates need.
+# Persist only the synthetic identity in this disposable home.
+(
+  export HOME="${fresh_home}" XDG_CONFIG_HOME="${fresh_home}/.config"
+  chezmoi init --source="${PWD}" --destination="$HOME" --force \
+    --promptString 'name=CI' --promptString 'email=ci@example.invalid'
+  chezmoi apply --source="${PWD}" --destination="$HOME" --dry-run --force --keep-going
+  [[ ! -e "$HOME/.gitconfig" ]] || fail "dry run wrote a Git config"
+)
 
 section "All tests passed"
